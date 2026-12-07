@@ -45,6 +45,25 @@ def parse_points(state: Any) -> list[PointsOption]:
     return options
 
 
+def _rendered_total(state: Any) -> str | None:
+    """The whole-order figure as the current checkout renders it, unwrapped.
+
+    A live checkout page carries no ``summary`` block at all: the figure is
+    stated once, as an ``interactiveSummary`` row inside the total widget.
+    Without reading it the totals come back null, and ``place_order`` — which
+    refuses to submit without a figure to confirm against — cannot order.
+    """
+    if not isinstance(state, dict):
+        return None
+    actions = state.get("interactiveActions")
+    actions = actions if isinstance(actions, dict) else {}
+    for entry in actions.get("interactiveSummary") or []:
+        rendered = plain(text(((entry or {}).get("info") or {}).get("text")))
+        if rendered:
+            return rendered
+    return None
+
+
 def parse_totals(state: Any) -> Totals:
     summary = state.get("summary") if isinstance(state, dict) else None
     summary = summary if isinstance(summary, dict) else {}
@@ -71,7 +90,8 @@ def parse_totals(state: Any) -> Totals:
         # Ozon labels the whole-order figure separately from today's charge.
         if title and "всего заказа" in title.lower():
             order_total = price
-    today = plain(text(footer.get("price")))
+    # The rendered summary row is the fallback shape; it cannot carry the rows.
+    today = plain(text(footer.get("price"))) or _rendered_total(state)
     # The same figure is stated as a number beside the rendered rows; preferring
     # it keeps the order total out of a caption Ozon is free to reword.
     declared = state.get("totalPrice") if isinstance(state, dict) else None
