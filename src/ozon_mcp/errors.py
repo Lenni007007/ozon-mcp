@@ -125,16 +125,41 @@ class TotalMismatchError(OzonError):
     Ozon recalculates a pending order on its own (prices, delivery), so a total
     read a minute ago may be stale. Refusing beats charging a different amount
     than the one the user agreed to.
+
+    The message names the difference rather than only the two figures: "стало
+    дороже на 159 ₽" is what a person needs to decide, and asking them to
+    subtract 2 373 from 2 532 by hand is how a wrong confirmation gets typed.
     """
 
     code = ErrorCode.TOTAL_MISMATCH
 
     def __init__(self, expected: str, actual: str | None) -> None:
+        delta = _difference(expected, actual)
         super().__init__(
-            f"the order now costs {actual!r}, not the confirmed {expected!r} — Ozon recalculated it. "
+            f"the order now costs {actual!r}, not the confirmed {expected!r} ({delta}). "
             "Nothing was ordered. Re-read get_checkout(), show the user totals.order_total, and "
             "call place_order() again with the figure they agreed to."
         )
+
+
+def _difference(expected: str | None, actual: str | None) -> str:
+    """«дороже на 159 ₽», «дешевле на 1 000 ₽» или «без изменений, изменился состав»."""
+    was = _rubles(expected)
+    now = _rubles(actual)
+    if was is None or now is None:
+        return "the composition changed"
+    if now == was:
+        return "same figure, different wording"
+    change = now - was
+    word = "дороже" if change > 0 else "дешевле"
+    return f"{word} на {abs(change):,} ₽".replace(",", "\u202f")
+
+
+def _rubles(text: str | None) -> int | None:
+    if not text:
+        return None
+    digits = "".join(ch for ch in text if ch.isdigit())
+    return int(digits) if digits else None
 
 
 class SessionExpiredError(OzonError):
