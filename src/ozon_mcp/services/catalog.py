@@ -30,6 +30,7 @@ from ozon_mcp.models.orders import OrderProduct
 from ozon_mcp.parsing import catalog as parse
 from ozon_mcp.parsing.common import declared_counter, next_pages
 from ozon_mcp.parsing.orders import ORDER_NUMBER_RE, order_numbers_from_link, parse_order_products
+from ozon_mcp.utils import ttl_cache
 from ozon_mcp.utils.serde import dumps
 
 _MAX_TILE_PAGES: Final = 200
@@ -234,14 +235,22 @@ def delivery_estimate(sku_or_url: str) -> DeliveryEstimate:
     Served by the per-widget endpoint, which is ~100x faster than rendering the
     page. That endpoint is pinned to Ozon's current layout, so if it stops
     answering we read the rendered page instead rather than returning nothing.
+
+    Cached for ten minutes: the estimate was measured at 14.2 s cold and 0.1 s
+    warm, and comparing lots asks for the same product repeatedly. Nothing that
+    charges money reads this — the checkout has its own figures.
     """
     sku = _sku(sku_or_url)
+    return ttl_cache.delivery.get_or_call(sku, lambda: _delivery_estimate(sku))
+
+
+def _delivery_estimate(sku: str) -> DeliveryEstimate:
     async_data = base64.b64encode(dumps({"ci": WEB_DELIVERY_CI, "url": f"/product/{sku}/"}).encode()).decode()
     state = get_session().widget_state(WEB_DELIVERY_STATE_ID, async_data).get("state")
     if state:
         return DeliveryEstimate(sku=sku, **parse.parse_delivery_widget(state))
-    delivery = get_session().page_extract(f"/product/{sku}/", _DELIVERY_JS)
-    return DeliveryEstimate(sku=sku, delivery=delivery)
+    delivery_text = get_session().page_extract(f"/product/{sku}/", _DELIVERY_JS)
+    return DeliveryEstimate(sku=sku, delivery=delivery_text)
 
 
 def _resembles(base_title: str | None, candidate: str | None) -> bool:
