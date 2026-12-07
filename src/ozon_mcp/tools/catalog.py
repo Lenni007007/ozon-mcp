@@ -6,8 +6,17 @@ from pydantic import Field
 
 from ozon_mcp.dependencies import run_blocking
 from ozon_mcp.mcp_server import mcp
-from ozon_mcp.models.catalog import Cheaper, DeliveryEstimate, Description, ProductCard, Reviews, SearchFilter, Tile
-from ozon_mcp.services import catalog
+from ozon_mcp.models.catalog import (
+    Cheaper,
+    DeliveryEstimate,
+    Description,
+    NearbyPoint,
+    ProductCard,
+    Reviews,
+    SearchFilter,
+    Tile,
+)
+from ozon_mcp.services import catalog, pickup_search
 from ozon_mcp.utils.annotations import Limit, Page, ReviewSort, SearchSort, SkuOrUrl
 
 
@@ -134,3 +143,29 @@ async def find_cheaper(sku_or_url: SkuOrUrl, limit: Limit = 10) -> Cheaper:
     cheaper" for a product it failed to price.
     """
     return await run_blocking(lambda: catalog.find_cheaper(sku_or_url, limit))
+
+
+@mcp.tool()
+async def pickup_points_near(
+    address: Annotated[
+        str,
+        Field(
+            description='An address to search around, city first: "Киров, Колхозная улица 14". '
+            "Street name spelled as OSM has it works best; a bare city name finds the centre."
+        ),
+    ],
+    limit: Annotated[int, Field(description="How many points to describe (default 5).", ge=1, le=10)] = 5,
+) -> list[NearbyPoint]:
+    """Pickup points nearest to an address, closest first, with distance in metres.
+
+    Answers "which point is by this address", which the cart cannot: the checkout
+    address book only lists points already saved, and it prints no distances.
+    Each point carries its number, address, rating, kind (пункт / постамат),
+    storage term and the delivery date Ozon promises for it.
+
+    Read `distance_m` and `query` together: `query` is the address OSM matched, so
+    a mismatch there means the distances are from the wrong place. A postamat
+    keeps a parcel two days, a staffed point two weeks — check `storage` before
+    choosing a point for a parcel nobody will collect quickly.
+    """
+    return await run_blocking(lambda: pickup_search.nearby(address, limit))

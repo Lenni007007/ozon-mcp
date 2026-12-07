@@ -213,3 +213,30 @@ class DeliveryEstimate(OzonModel):
     delivery: str | None = None
     address: str | None = None
     source: str | None = None
+
+
+class NearbyPoint(OzonModel):
+    """A pickup point as Ozon's map states it, plus the distance measured here.
+
+    ``distance_m`` is computed locally: the page positions pins and prints no
+    distances, so a caller cannot rank points without measuring them.
+    ``query`` is the address OSM matched, which may be a nearby house rather than
+    the exact one asked for, worth showing so a wrong match is visible.
+    """
+
+    id: str
+    address: str | None = None
+    number: str | None = None
+    rating: float | None = None
+    distance_m: int
+    delivery: str | None = None
+    #: «Пункт Ozon» или «Постамат Ozon Box»: a postamat keeps a parcel two days,
+    #: a staffed point two weeks, so the kind decides whether it is worth walking.
+    kind: str | None = None
+    #: «Срок хранения: 14 дней» — as Ozon labels it, not computed here.
+    storage: str | None = None
+    #: «2 примерочные», when the point has fitting rooms.
+    fitting: str | None = None
+    query: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
